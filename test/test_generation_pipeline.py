@@ -25,7 +25,10 @@ import yaml
 
 from adbctool.gen_proto_file import gen_proto_file
 from adbctool.gen_protocols import gen_protocols
-from adbctool.gen_vehicle_controller_and_manager import gen_vehicle_controller_and_manager
+from adbctool.gen_vehicle_controller_and_manager import (
+    gen_bzlmod_repo_files,
+    gen_vehicle_controller_and_manager,
+)
 
 
 def _sample_protocol_config():
@@ -200,6 +203,77 @@ class TestGenerationPipeline(unittest.TestCase):
             self.assertIn("ux &= 0xFFFFULL;", content)
             self.assertIn("ux &= 0xFULL;", content)
             self.assertIn("t = static_cast<uint8_t>(ux &", content)
+
+    def test_bzlmod_layout_generates_standalone_module(self):
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            config_file = os.path.join(tmp_dir, "dbc.yml")
+            with open(config_file, "w") as fp:
+                yaml.safe_dump(_sample_protocol_config(), fp)
+
+            proto_dir = os.path.join(tmp_dir, "generated", "proto")
+            protocol_dir = os.path.join(tmp_dir, "generated", "protocol")
+            src_dir = os.path.join(tmp_dir, "src")
+
+            gen_proto_file(config_file, proto_dir, layout="bzlmod")
+            gen_protocols(config_file, protocol_dir, layout="bzlmod",
+                          api_dep="@hardware.vehicle//api")
+            gen_vehicle_controller_and_manager(config_file, src_dir,
+                                               layout="bzlmod",
+                                               api_dep="@hardware.vehicle//api")
+            gen_bzlmod_repo_files("testcar", tmp_dir,
+                                  api_dep="@hardware.vehicle//api")
+
+            with open(os.path.join(tmp_dir, "MODULE.bazel")) as fp:
+                module_text = fp.read()
+            self.assertIn('name = "hardware.vehicle.testcar"', module_text)
+            self.assertIn('bazel_dep(name = "hardware.vehicle"', module_text)
+
+            with open(os.path.join(proto_dir, "BUILD")) as fp:
+                proto_build = fp.read()
+            self.assertIn('strip_import_prefix = "/generated/proto"', proto_build)
+
+            with open(os.path.join(protocol_dir, "BUILD")) as fp:
+                protocol_build = fp.read()
+            self.assertIn('"@hardware.vehicle//api:chassis_extension_tools"', protocol_build)
+            self.assertIn('strip_include_prefix = "/generated/protocol"', protocol_build)
+
+            with open(os.path.join(src_dir, "testcar_vehicle_factory.cc")) as fp:
+                factory_cc = fp.read()
+            self.assertIn('REGISTER_VEHICLE_FACTORY(TestcarVehicleFactory, "testcar");', factory_cc)
+
+            with open(os.path.join(src_dir, "testcar_controller.h")) as fp:
+                controller_h = fp.read()
+            self.assertIn("wheelos_msgs/basic_msgs/error_code.pb.h", controller_h)
+            self.assertNotIn("modules/common_msgs/", controller_h)
+
+            with open(os.path.join(src_dir, "BUILD")) as fp:
+                src_build = fp.read()
+            self.assertIn("alwayslink = True", src_build)
+            self.assertIn('"@hardware.vehicle//api:vehicle_controller_base"', src_build)
+
+    def test_bzlmod_normalizes_root_api_dep_label(self):
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            config_file = os.path.join(tmp_dir, "dbc.yml")
+            with open(config_file, "w") as fp:
+                yaml.safe_dump(_sample_protocol_config(), fp)
+
+            protocol_dir = os.path.join(tmp_dir, "generated", "protocol")
+            src_dir = os.path.join(tmp_dir, "src")
+
+            gen_protocols(config_file, protocol_dir, layout="bzlmod",
+                          api_dep="@hardware.vehicle_api")
+            gen_vehicle_controller_and_manager(config_file, src_dir,
+                                               layout="bzlmod",
+                                               api_dep="@hardware.vehicle_api")
+            gen_bzlmod_repo_files("testcar", tmp_dir,
+                                  api_dep="@hardware.vehicle_api")
+
+            with open(os.path.join(tmp_dir, "MODULE.bazel")) as fp:
+                self.assertIn('bazel_dep(name = "hardware.vehicle_api"', fp.read())
+            with open(os.path.join(protocol_dir, "BUILD")) as fp:
+                self.assertIn('"@hardware.vehicle_api//:chassis_extension_tools"', fp.read())
+            with open(os.path.join(src_dir, "BUILD")) as fp:
+                self.assertIn('"@hardware.vehicle_api//:vehicle_controller_base"', fp.read())
 
 
 if __name__ == '__main__':

@@ -26,7 +26,10 @@ import os
 from adbctool.extract_dbc_meta import extract_dbc_meta
 from adbctool.gen_proto_file import gen_proto_file
 from adbctool.gen_protocols import gen_protocols
-from adbctool.gen_vehicle_controller_and_manager import gen_vehicle_controller_and_manager
+from adbctool.gen_vehicle_controller_and_manager import (
+    gen_bzlmod_repo_files,
+    gen_vehicle_controller_and_manager,
+)
 
 
 def main(args=sys.argv):
@@ -89,6 +92,18 @@ All messages from this sender will be marked as control messages.
                         type=str,
                         default="output/",
                         help="Specify the directory to save the generated files (default: ./output/).")
+    parser.add_argument("--layout",
+                        choices=["apollo", "bzlmod"],
+                        default="apollo",
+                        help="Output layout: 'apollo' (legacy monorepo) or 'bzlmod' (standalone vehicle brand module).")
+    parser.add_argument("--api_dep",
+                        action="store",
+                        type=str,
+                        default="@hardware.vehicle//api",
+                        help="Bazel package label providing vehicle API contracts in bzlmod layout.")
+    parser.add_argument("--init_skeleton",
+                        action="store_true",
+                        help="In bzlmod layout, also generate MODULE.bazel, BUILD.bazel, and src/ skeleton.")
 
     parsed_args = parser.parse_args(args[1:])
 
@@ -110,24 +125,32 @@ All messages from this sender will be marked as control messages.
     print("🚀 Starting vehicle protocol generation...")
     protocol_conf_file = "dbc.yml"
     if not extract_dbc_meta(parsed_args.dbc_file, protocol_conf_file, parsed_args.car_type,
-                            black_list, sender_list, parsed_args.sender):
+                            black_list, sender_list, parsed_args.sender,
+                            can_interface=parsed_args.can_interface):
         print("❌ Failed to extract DBC meta information.", file=sys.stderr)
         return
 
-    # Generate proto file
-    proto_dir = parsed_args.output_dir + "vehicle/" + \
-        parsed_args.car_type.lower() + "/proto/"
-    gen_proto_file(protocol_conf_file, proto_dir)
-
-    # Generate protocol files
-    protocol_dir = parsed_args.output_dir + "vehicle/" + \
-        parsed_args.car_type.lower() + "/protocol/"
-    gen_protocols(protocol_conf_file, protocol_dir)
-
-    # Generate vehicle controller and protocol_manager
-    vehicle_dir = parsed_args.output_dir + \
-        "vehicle/" + parsed_args.car_type.lower() + "/"
-    gen_vehicle_controller_and_manager(protocol_conf_file, vehicle_dir)
+    car_type_lower = parsed_args.car_type.lower()
+    if parsed_args.layout == "bzlmod":
+        proto_dir = os.path.join(parsed_args.output_dir, "generated", "proto") + os.sep
+        protocol_dir = os.path.join(parsed_args.output_dir, "generated", "protocol") + os.sep
+        gen_proto_file(protocol_conf_file, proto_dir, layout="bzlmod")
+        gen_protocols(protocol_conf_file, protocol_dir, layout="bzlmod",
+                      api_dep=parsed_args.api_dep)
+        if parsed_args.init_skeleton:
+            src_dir = os.path.join(parsed_args.output_dir, "src") + os.sep
+            gen_vehicle_controller_and_manager(protocol_conf_file, src_dir,
+                                               layout="bzlmod",
+                                               api_dep=parsed_args.api_dep)
+            gen_bzlmod_repo_files(car_type_lower, parsed_args.output_dir,
+                                  api_dep=parsed_args.api_dep)
+    else:
+        proto_dir = os.path.join(parsed_args.output_dir, "vehicle", car_type_lower, "proto") + os.sep
+        protocol_dir = os.path.join(parsed_args.output_dir, "vehicle", car_type_lower, "protocol") + os.sep
+        vehicle_dir = os.path.join(parsed_args.output_dir, "vehicle", car_type_lower) + os.sep
+        gen_proto_file(protocol_conf_file, proto_dir)
+        gen_protocols(protocol_conf_file, protocol_dir)
+        gen_vehicle_controller_and_manager(protocol_conf_file, vehicle_dir)
 
     print(f"\n✅ Vehicle protocol generation complete!")
     print(f"Files saved in: {parsed_args.output_dir}")

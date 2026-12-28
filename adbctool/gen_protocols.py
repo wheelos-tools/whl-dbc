@@ -28,13 +28,19 @@ from pathlib import Path
 # TODO(All): merge control and report protocol generator
 
 
-def gen_report_header(car_type, protocol, output_dir):
+def _apply_layout(text, layout):
+    if layout == "bzlmod":
+        return text.replace("modules/common_msgs/", "wheelos_msgs/")
+    return text
+
+
+def gen_report_header(car_type, protocol, output_dir, layout="apollo"):
     """
         doc string:
     """
     report_header_tpl_file = "template/report_protocol.h.tpl"
-    FMT = get_tpl_fmt(report_header_tpl_file)
-    report_header_file = output_dir + "%s.h" % protocol["name"]
+    FMT = _apply_layout(get_tpl_fmt(report_header_tpl_file), layout)
+    report_header_file = os.path.join(output_dir, "%s.h" % protocol["name"])
     with open(report_header_file, 'w') as h_fp:
         fmt_val = {}
         fmt_val["car_type_lower"] = car_type.lower()
@@ -166,13 +172,13 @@ def gen_parse_value_impl(var, byte_info):
     return impl
 
 
-def gen_control_header(car_type, protocol, output_dir):
+def gen_control_header(car_type, protocol, output_dir, layout="apollo"):
     """
         doc string:
     """
     control_header_tpl_file = "template/control_protocol.h.tpl"
-    FMT = get_tpl_fmt(control_header_tpl_file)
-    control_header_file = output_dir + "%s.h" % protocol["name"]
+    FMT = _apply_layout(get_tpl_fmt(control_header_tpl_file), layout)
+    control_header_file = os.path.join(output_dir, "%s.h" % protocol["name"])
     with open(control_header_file, 'w') as h_fp:
         fmt_val = {}
         fmt_val["car_type_lower"] = car_type
@@ -489,19 +495,31 @@ def get_tpl_fmt(tpl_file):
     return fmt
 
 
-def gen_build_file(car_type, work_dir):
+def _normalize_api_dep(api_dep):
+    return api_dep if "//" in api_dep else f"{api_dep}//"
+
+
+def gen_build_file(car_type, work_dir, layout="apollo",
+                   api_dep="@hardware.vehicle//api"):
     """
         doc string:
     """
-    build_tpl_file = "template/protocol_BUILD.tpl"
+    build_tpl_file = (
+        "template/bzlmod_protocol_BUILD.tpl"
+        if layout == "bzlmod"
+        else "template/protocol_BUILD.tpl"
+    )
     fmt = get_tpl_fmt(build_tpl_file)
-    with open(work_dir + "BUILD", "w") as build_fp:
-        fmt_var = {}
-        fmt_var["car_type"] = car_type.lower()
+    with open(os.path.join(work_dir, "BUILD"), "w") as build_fp:
+        fmt_var = {
+            "car_type": car_type.lower(),
+            "api_dep": _normalize_api_dep(api_dep),
+        }
         build_fp.write(fmt % fmt_var)
 
 
-def gen_protocols(protocol_conf_file, protocol_dir):
+def gen_protocols(protocol_conf_file, protocol_dir, layout="apollo",
+                  api_dep="@hardware.vehicle//api"):
     """
         doc string:
     """
@@ -517,16 +535,18 @@ def gen_protocols(protocol_conf_file, protocol_dir):
             protocol = protocols[p_name]
 
             if protocol["protocol_type"] == "report":
-                gen_report_header(car_type, protocol, protocol_dir)
+                gen_report_header(car_type, protocol, protocol_dir,
+                                  layout=layout)
                 gen_report_cpp(car_type, protocol, can_interface, protocol_dir)
             elif protocol["protocol_type"] == "control":
-                gen_control_header(car_type, protocol, protocol_dir)
+                gen_control_header(car_type, protocol, protocol_dir,
+                                   layout=layout)
                 gen_control_cpp(car_type, protocol,
                                 can_interface, protocol_dir)
 
             else:
                 print("Unknown protocol_type:%s" % protocol["protocol_type"])
-        gen_build_file(car_type, protocol_dir)
+        gen_build_file(car_type, protocol_dir, layout=layout, api_dep=api_dep)
 
 
 def gen_esd_can_extended(str):

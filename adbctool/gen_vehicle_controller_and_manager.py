@@ -30,15 +30,21 @@ def get_lib_path(file_path):
     return Path(__file__).parent.joinpath(file_path)
 
 
-def gen_vehicle_controller_header(content, output_dir):
+def _apply_layout(text, layout):
+    if layout == "bzlmod":
+        return text.replace("modules/common_msgs/", "wheelos_msgs/")
+    return text
+
+
+def gen_vehicle_controller_header(content, output_dir, layout="apollo"):
     controller_header_tpl_file = get_lib_path("template/controller.h.tpl")
     car_type = content["car_type"]
     with open(controller_header_tpl_file, 'r') as tpl:
         fmt = tpl.readlines()
-    controller_header_file = output_dir + (
-        "%s_controller.h" % content["car_type"].lower())
+    controller_header_file = os.path.join(
+        output_dir, "%s_controller.h" % content["car_type"].lower())
     with open(controller_header_file, 'w') as header:
-        FMT = "".join(fmt)
+        FMT = _apply_layout("".join(fmt), layout)
         fmt_val = {}
         fmt_val["car_type_lower"] = car_type
         fmt_val["car_type_upper"] = car_type.upper()
@@ -71,14 +77,15 @@ def gen_vehicle_controller_header(content, output_dir):
         header.write(FMT % fmt_val)
 
 
-def gen_vehicle_controller_cpp(content, output_dir):
+def gen_vehicle_controller_cpp(content, output_dir, layout="apollo"):
     controller_cpp_tpl_file = get_lib_path("template/controller.cc.tpl")
     with open(controller_cpp_tpl_file, 'r') as tpl:
         fmt = tpl.readlines()
     car_type = content["car_type"]
-    controller_cpp_file = output_dir + ("%s_controller.cc" % car_type.lower())
+    controller_cpp_file = os.path.join(
+        output_dir, "%s_controller.cc" % car_type.lower())
     with open(controller_cpp_file, 'w') as cpp:
-        FMT = "".join(fmt)
+        FMT = _apply_layout("".join(fmt), layout)
         fmt_val = {}
         fmt_val["car_type_lower"] = car_type.lower()
         fmt_val["car_type_cap"] = car_type.capitalize()
@@ -136,16 +143,16 @@ def gen_vehicle_controller_cpp(content, output_dir):
         cpp.write(FMT % fmt_val)
 
 
-def gen_message_manager_header(content, output_dir):
+def gen_message_manager_header(content, output_dir, layout="apollo"):
     message_manager_header_tpl_file = get_lib_path(
         "template/message_manager.h.tpl")
     with open(message_manager_header_tpl_file, 'r') as tpl:
         fmt = tpl.readlines()
     car_type = content["car_type"]
-    message_manager_header_file = output_dir + (
-        "%s_message_manager.h" % car_type.lower())
+    message_manager_header_file = os.path.join(
+        output_dir, "%s_message_manager.h" % car_type.lower())
     with open(message_manager_header_file, 'w') as header:
-        FMT = "".join(fmt)
+        FMT = _apply_layout("".join(fmt), layout)
         fmt_val = {}
         fmt_val["car_type_namespace"] = car_type.lower()
         fmt_val["car_type_cap"] = car_type.capitalize()
@@ -216,16 +223,22 @@ def gen_vehicle_factory_header(content, output_dir):
         header.write(FMT % fmt_val)
 
 
-def gen_vehicle_factory_cpp(content, output_dir):
+def gen_vehicle_factory_cpp(content, output_dir, layout="apollo"):
     vehicle_factory_cpp_tpl_file = get_lib_path(
         "template/vehicle_factory.cc.tpl")
     with open(vehicle_factory_cpp_tpl_file, 'r') as tpl:
         fmt = tpl.readlines()
     car_type = content["car_type"]
-    vehicle_factory_cpp_file = output_dir + (
-        "%s_vehicle_factory.cc" % car_type.lower())
+    vehicle_factory_cpp_file = os.path.join(
+        output_dir, "%s_vehicle_factory.cc" % car_type.lower())
     with open(vehicle_factory_cpp_file, 'w') as cpp:
         FMT = "".join(fmt)
+        if layout == "bzlmod":
+            FMT = FMT.replace(
+                "REGISTER_PLUGIN_BY_KEY(AbstractVehicleFactory, %(car_type_cap)sVehicleFactory,\n"
+                "                       apollo::common::%(car_type_upper)s);",
+                'REGISTER_VEHICLE_FACTORY(%(car_type_cap)sVehicleFactory, "%(car_type_lower)s");',
+            )
         fmt_val = {}
         fmt_val["car_type_lower"] = car_type.lower()
         fmt_val["car_type_cap"] = car_type.capitalize()
@@ -233,30 +246,62 @@ def gen_vehicle_factory_cpp(content, output_dir):
         cpp.write(FMT % fmt_val)
 
 
-def gen_build_file(content, output_dir):
-    build_tpl_file = get_lib_path("template/controller_manager_BUILD.tpl")
+def _normalize_api_dep(api_dep):
+    return api_dep if "//" in api_dep else f"{api_dep}//"
+
+
+def gen_build_file(content, output_dir, layout="apollo",
+                   api_dep="@hardware.vehicle//api"):
+    build_tpl_file = get_lib_path(
+        "template/bzlmod_src_BUILD.tpl"
+        if layout == "bzlmod"
+        else "template/controller_manager_BUILD.tpl"
+    )
     with open(build_tpl_file, 'r') as tpl:
         fmt = tpl.readlines()
     car_type = content["car_type"]
-    build_file = output_dir + "BUILD"
+    build_file = os.path.join(output_dir, "BUILD")
     with open(build_file, 'w') as fp:
         FMT = "".join(fmt)
-        fmt_val = {}
-        fmt_val["car_type_lower"] = car_type.lower()
+        fmt_val = {
+            "car_type_lower": car_type.lower(),
+            "api_dep": _normalize_api_dep(api_dep),
+        }
         fp.write(FMT % fmt_val)
 
 
-def gen_vehicle_controller_and_manager(config_file, output_dir):
+def gen_bzlmod_repo_files(car_type, output_dir, api_dep="@hardware.vehicle//api"):
+    if not os.path.exists(output_dir):
+        os.makedirs(output_dir)
+    api_module = _normalize_api_dep(api_dep).split("//")[0].lstrip("@")
+    fmt_val = {
+        "car_type_lower": car_type.lower(),
+        "api_module": api_module,
+    }
+    for tpl_name, out_name in (
+        ("template/bzlmod_MODULE.bazel.tpl", "MODULE.bazel"),
+        ("template/bzlmod_root_BUILD.tpl", "BUILD.bazel"),
+    ):
+        with open(get_lib_path(tpl_name), 'r') as tpl:
+            content = tpl.read()
+        with open(os.path.join(output_dir, out_name), 'w') as fp:
+            fp.write(content % fmt_val)
+
+
+def gen_vehicle_controller_and_manager(config_file, output_dir, layout="apollo",
+                                       api_dep="@hardware.vehicle//api"):
     print("Generating controller and manager")
+    if not os.path.exists(output_dir):
+        os.makedirs(output_dir)
     with open(config_file, 'r') as fp:
         content = yaml.safe_load(fp)
-        gen_vehicle_controller_header(content, output_dir)
-        gen_vehicle_controller_cpp(content, output_dir)
-        gen_message_manager_header(content, output_dir)
+        gen_vehicle_controller_header(content, output_dir, layout=layout)
+        gen_vehicle_controller_cpp(content, output_dir, layout=layout)
+        gen_message_manager_header(content, output_dir, layout=layout)
         gen_message_manager_cpp(content, output_dir)
         gen_vehicle_factory_header(content, output_dir)
-        gen_vehicle_factory_cpp(content, output_dir)
-        gen_build_file(content, output_dir)
+        gen_vehicle_factory_cpp(content, output_dir, layout=layout)
+        gen_build_file(content, output_dir, layout=layout, api_dep=api_dep)
 
 
 if __name__ == "__main__":

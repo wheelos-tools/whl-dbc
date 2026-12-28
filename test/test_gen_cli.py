@@ -45,14 +45,70 @@ class TestGenCli(unittest.TestCase):
         ])
 
         mock_extract.assert_called_once_with(
-            "a.dbc", "dbc.yml", "testcar", [], [], "ADAS"
+            "a.dbc", "dbc.yml", "testcar", [], [], "ADAS",
+            can_interface="socketcan"
         )
-        mock_gen_proto.assert_called_once_with("dbc.yml", "out/proto/")
+        mock_gen_proto.assert_called_once_with(
+            "dbc.yml", "out/vehicle/testcar/proto/"
+        )
         mock_gen_protocols.assert_called_once_with(
             "dbc.yml", "out/vehicle/testcar/protocol/"
         )
         mock_gen_vehicle.assert_called_once_with(
             "dbc.yml", "out/vehicle/testcar/"
+        )
+
+    @patch("adbctool.gen.gen_bzlmod_repo_files")
+    @patch("adbctool.gen.gen_vehicle_controller_and_manager")
+    @patch("adbctool.gen.gen_protocols")
+    @patch("adbctool.gen.gen_proto_file")
+    @patch("adbctool.gen.extract_dbc_meta")
+    def test_bzlmod_layout_separates_generated_and_skeleton(
+            self, mock_extract, mock_gen_proto, mock_gen_protocols,
+            mock_gen_vehicle, mock_gen_repo):
+        mock_extract.return_value = True
+
+        gen.main([
+            "gen.py", "-f", "a.dbc", "-t", "tractor", "--sender", "ADCU",
+            "--can_interface", "esd_can", "--layout", "bzlmod",
+            "--api_dep", "@hardware.vehicle_api", "-o", "out/"
+        ])
+
+        mock_extract.assert_called_once_with(
+            "a.dbc", "dbc.yml", "tractor", [], [], "ADCU",
+            can_interface="esd_can"
+        )
+        mock_gen_proto.assert_called_once_with(
+            "dbc.yml", "out/generated/proto/", layout="bzlmod"
+        )
+        mock_gen_protocols.assert_called_once_with(
+            "dbc.yml", "out/generated/protocol/", layout="bzlmod",
+            api_dep="@hardware.vehicle_api"
+        )
+        mock_gen_vehicle.assert_not_called()
+        mock_gen_repo.assert_not_called()
+
+    @patch("adbctool.gen.gen_bzlmod_repo_files")
+    @patch("adbctool.gen.gen_vehicle_controller_and_manager")
+    @patch("adbctool.gen.gen_protocols")
+    @patch("adbctool.gen.gen_proto_file")
+    @patch("adbctool.gen.extract_dbc_meta")
+    def test_bzlmod_layout_init_skeleton(
+            self, mock_extract, mock_gen_proto, mock_gen_protocols,
+            mock_gen_vehicle, mock_gen_repo):
+        mock_extract.return_value = True
+
+        gen.main([
+            "gen.py", "-f", "a.dbc", "-t", "tractor", "--sender", "ADCU",
+            "--layout", "bzlmod", "--init_skeleton", "-o", "out/"
+        ])
+
+        mock_gen_vehicle.assert_called_once_with(
+            "dbc.yml", "out/src/", layout="bzlmod",
+            api_dep="@hardware.vehicle//api"
+        )
+        mock_gen_repo.assert_called_once_with(
+            "tractor", "out/", api_dep="@hardware.vehicle//api"
         )
 
     @patch("adbctool.gen.gen_vehicle_controller_and_manager")

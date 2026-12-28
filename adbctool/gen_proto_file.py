@@ -100,7 +100,7 @@ def update_detail_pb(car_type):
             pb_fp.write(l)
 
 
-def gen_proto_file(config_file, work_dir):
+def gen_proto_file(config_file, work_dir, layout="apollo"):
     """
         config_file: the config file is generated with dbc
         work_dir: the protobuf file will be output
@@ -112,7 +112,7 @@ def gen_proto_file(config_file, work_dir):
         content = yaml.safe_load(fp)
         protocols = content["protocols"]
         car_type = content["car_type"]
-        with open("%s/%s.proto" % (work_dir, car_type.lower()), 'w') as pb_fp:
+        with open(os.path.join(work_dir, "%s.proto" % car_type.lower()), 'w') as pb_fp:
             pb_fp.write("syntax = \"proto2\";\n\npackage apollo.canbus;\n")
             for pid in protocols:
                 p = protocols[pid]
@@ -135,7 +135,7 @@ def gen_proto_file(config_file, work_dir):
             # todo(zero): need fix
             # update_detail_pb(car_type)
 
-        gen_proto_build_file(car_type, work_dir)
+        gen_proto_build_file(car_type, work_dir, layout=layout)
 
 
 def get_tpl_fmt(tpl_file):
@@ -145,8 +145,12 @@ def get_tpl_fmt(tpl_file):
     return "".join(fmt)
 
 
-def gen_proto_build_file(car_type, work_dir):
-    build_tpl_file = "template/proto_BUILD.tpl"
+def gen_proto_build_file(car_type, work_dir, layout="apollo"):
+    build_tpl_file = (
+        "template/bzlmod_proto_BUILD.tpl"
+        if layout == "bzlmod"
+        else "template/proto_BUILD.tpl"
+    )
     fmt = get_tpl_fmt(build_tpl_file)
     with open(os.path.join(work_dir, "BUILD"), "w") as build_fp:
         fmt_var = {}
