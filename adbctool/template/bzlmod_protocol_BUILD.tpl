@@ -14,9 +14,9 @@ cc_library(
     ]),
     copts = CANBUS_COPTS,
     include_prefix = "modules/canbus/vehicle/%(car_type)s/protocol",
-    strip_include_prefix = "/generated/protocol",
+    strip_include_prefix = "/protocol",
     deps = [
-        "//generated/proto:%(car_type)s_cc_proto",
+        "//proto:%(car_type)s_cc_proto",
         "%(api_dep)s:chassis_extension_tools",
         "@hardware.canbus//can_comm:message_manager_base",
         "@hardware.canbus//common:canbus_common",

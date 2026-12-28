@@ -166,8 +166,8 @@ def gen_message_manager_cpp(content, output_dir):
     with open(message_manager_cpp_tpl_file, 'r') as tpl:
         fmt = tpl.readlines()
     car_type = content["car_type"]
-    message_manager_cpp_file = output_dir + (
-        "%s_message_manager.cc" % car_type.lower())
+    message_manager_cpp_file = os.path.join(
+        output_dir, "%s_message_manager.cc" % car_type.lower())
     with open(message_manager_cpp_file, 'w') as cpp:
         FMT = "".join(fmt)
         fmt_val = {}
@@ -212,8 +212,8 @@ def gen_vehicle_factory_header(content, output_dir):
     with open(vehicle_factory_header_tpl_file, 'r') as tpl:
         fmt = tpl.readlines()
     car_type = content["car_type"]
-    vehicle_factory_header_file = output_dir + (
-        "%s_vehicle_factory.h" % car_type.lower())
+    vehicle_factory_header_file = os.path.join(
+        output_dir, "%s_vehicle_factory.h" % car_type.lower())
     with open(vehicle_factory_header_file, 'w') as header:
         FMT = "".join(fmt)
         fmt_val = {}
@@ -252,15 +252,16 @@ def _normalize_api_dep(api_dep):
 
 def gen_build_file(content, output_dir, layout="apollo",
                    api_dep="@hardware.vehicle//api"):
+    is_bzlmod = layout == "bzlmod"
     build_tpl_file = get_lib_path(
-        "template/bzlmod_src_BUILD.tpl"
-        if layout == "bzlmod"
+        "template/bzlmod_root_BUILD.tpl"
+        if is_bzlmod
         else "template/controller_manager_BUILD.tpl"
     )
     with open(build_tpl_file, 'r') as tpl:
         fmt = tpl.readlines()
     car_type = content["car_type"]
-    build_file = os.path.join(output_dir, "BUILD")
+    build_file = os.path.join(output_dir, "BUILD.bazel" if is_bzlmod else "BUILD")
     with open(build_file, 'w') as fp:
         FMT = "".join(fmt)
         fmt_val = {
@@ -278,14 +279,10 @@ def gen_bzlmod_repo_files(car_type, output_dir, api_dep="@hardware.vehicle//api"
         "car_type_lower": car_type.lower(),
         "api_module": api_module,
     }
-    for tpl_name, out_name in (
-        ("template/bzlmod_MODULE.bazel.tpl", "MODULE.bazel"),
-        ("template/bzlmod_root_BUILD.tpl", "BUILD.bazel"),
-    ):
-        with open(get_lib_path(tpl_name), 'r') as tpl:
-            content = tpl.read()
-        with open(os.path.join(output_dir, out_name), 'w') as fp:
-            fp.write(content % fmt_val)
+    with open(get_lib_path("template/bzlmod_MODULE.bazel.tpl"), 'r') as tpl:
+        content = tpl.read()
+    with open(os.path.join(output_dir, "MODULE.bazel"), 'w') as fp:
+        fp.write(content % fmt_val)
 
 
 def gen_vehicle_controller_and_manager(config_file, output_dir, layout="apollo",

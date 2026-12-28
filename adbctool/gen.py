@@ -132,14 +132,14 @@ All messages from this sender will be marked as control messages.
 
     car_type_lower = parsed_args.car_type.lower()
     if parsed_args.layout == "bzlmod":
-        proto_dir = os.path.join(parsed_args.output_dir, "generated", "proto") + os.sep
-        protocol_dir = os.path.join(parsed_args.output_dir, "generated", "protocol") + os.sep
+        proto_dir = os.path.join(parsed_args.output_dir, "proto") + os.sep
+        protocol_dir = os.path.join(parsed_args.output_dir, "protocol") + os.sep
         gen_proto_file(protocol_conf_file, proto_dir, layout="bzlmod")
         gen_protocols(protocol_conf_file, protocol_dir, layout="bzlmod",
                       api_dep=parsed_args.api_dep)
         if parsed_args.init_skeleton:
-            src_dir = os.path.join(parsed_args.output_dir, "src") + os.sep
-            gen_vehicle_controller_and_manager(protocol_conf_file, src_dir,
+            gen_vehicle_controller_and_manager(protocol_conf_file,
+                                               parsed_args.output_dir,
                                                layout="bzlmod",
                                                api_dep=parsed_args.api_dep)
             gen_bzlmod_repo_files(car_type_lower, parsed_args.output_dir,

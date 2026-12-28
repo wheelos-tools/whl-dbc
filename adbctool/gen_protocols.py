@@ -68,7 +68,7 @@ def gen_report_cpp(car_type, protocol, can_interface, output_dir):
     """
     report_cpp_tpl_file = "template/report_protocol.cc.tpl"
     FMT = get_tpl_fmt(report_cpp_tpl_file)
-    report_cpp_file = output_dir + "%s.cc" % protocol["name"]
+    report_cpp_file = os.path.join(output_dir, "%s.cc" % protocol["name"])
     with open(report_cpp_file, 'w') as fp:
         fmt_val = {}
         fmt_val["car_type_lower"] = car_type
@@ -396,7 +396,7 @@ def gen_control_cpp(car_type, protocol, can_interface, output_dir):
     """
     control_cpp_tpl_file = "template/control_protocol.cc.tpl"
     FMT = get_tpl_fmt(control_cpp_tpl_file)
-    control_cpp_file = output_dir + "%s.cc" % protocol["name"]
+    control_cpp_file = os.path.join(output_dir, "%s.cc" % protocol["name"])
     with open(control_cpp_file, 'w') as fp:
         fmt_val = {}
         fmt_val["car_type_lower"] = car_type

@@ -15,7 +15,7 @@ proto_library(
     name = "%(car_type_lower)s_proto",
     srcs = ["%(car_type_lower)s.proto"],
     import_prefix = "modules/canbus/vehicle/%(car_type_lower)s/proto",
-    strip_import_prefix = "/generated/proto",
+    strip_import_prefix = "/proto",
 )
 
 py_proto_library(

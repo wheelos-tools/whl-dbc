@@ -79,10 +79,10 @@ class TestGenCli(unittest.TestCase):
             can_interface="esd_can"
         )
         mock_gen_proto.assert_called_once_with(
-            "dbc.yml", "out/generated/proto/", layout="bzlmod"
+            "dbc.yml", "out/proto/", layout="bzlmod"
         )
         mock_gen_protocols.assert_called_once_with(
-            "dbc.yml", "out/generated/protocol/", layout="bzlmod",
+            "dbc.yml", "out/protocol/", layout="bzlmod",
             api_dep="@hardware.vehicle_api"
         )
         mock_gen_vehicle.assert_not_called()
@@ -104,7 +104,7 @@ class TestGenCli(unittest.TestCase):
         ])
 
         mock_gen_vehicle.assert_called_once_with(
-            "dbc.yml", "out/src/", layout="bzlmod",
+            "dbc.yml", "out/", layout="bzlmod",
             api_dep="@hardware.vehicle//api"
         )
         mock_gen_repo.assert_called_once_with(
